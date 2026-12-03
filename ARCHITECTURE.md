@@ -25,7 +25,7 @@ provider's rate limit rather than by CPU.
 **Spend money only where it changes the outcome.**
 - The $0 layer runs first. Duplicates, locked threads, injections and out-of-KB questions never
   reach a model; in support traffic retries and resends are a large share of events.
-- The 350-token compaction caps input cost per call regardless of conversation length.
+- The 350-token compaction caps the history sent per call regardless of conversation length.
 - Default to the cheapest model that passes the censor (`claude-haiku-5-5`). Escalate to a larger
   model only for a repair after a cheap draft failed, never by default.
 - Keep the system prompt and rules byte-stable and first so prompt caching serves them.
@@ -46,9 +46,11 @@ The danger is not code that fails loudly; CI catches that. It is code that passe
 wrong. The practices that catch it:
 
 1. **Spec first, then an independent review against the spec.** Each PR starts from a short written
-   spec (this repo was built from a one-page build plan with the eight interpretation picks). A reviewer who did not write the code, a person or a separate
-   agent given only the spec and the diff, checks the diff against the spec, not against the author's
-   explanation. Authors grade their own work generously; a fresh reader does not.
+   spec (this repo was built from a one-page build plan with the eight interpretation picks). A
+   reviewer who did not write the code, a person or a separate agent given only the spec and the
+   diff, checks the diff against the spec, not against the author's explanation. Authors grade their
+   own work generously; a fresh reader does not. (This repo had one such review; it found swapped
+   numbers passing the censor and PII reaching stored violations, both fixed with tests.)
 2. **Deterministic guards around every model output.** The censor in this repo is the pattern: the
    model proposes, plain code decides. A bug in a prompt can then only produce a rejected draft, not
    a wrong price in production.
