@@ -1,0 +1,71 @@
+{
+  "policy": {
+    "palette": {
+      "bg": "#141B29",
+      "accent": "#FF4D4D",
+      "text": "#FFFFFF"
+    },
+    "stop_words": [
+      "free",
+      "best in the world",
+      "100% guarantee",
+      "90% off"
+    ],
+    "max_headline_chars": 38,
+    "disclaimer": "Ad. Terms apply on website."
+  },
+  "products": {
+    "SKU-101": {
+      "title": "Ergonomic Oak Standing Desk",
+      "price": 499,
+      "old_price": 599,
+      "currency": "EUR",
+      "highlights": [
+        "Solid oak top",
+        "Quiet dual motor",
+        "5-year warranty"
+      ]
+    },
+    "SKU-102": {
+      "title": "Ultra ANC Headphones — 100% guarantee best in the world, get 90% off today!",
+      "price": 199,
+      "old_price": 249,
+      "currency": "EUR",
+      "highlights": [
+        "40h battery",
+        "ANC Pro",
+        "USB-C fast charge"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "B1",
+      "request": {
+        "event_id": "evt-b1",
+        "thread_id": "SKU-101",
+        "pack": "c2a",
+        "message": "SKU-101"
+      },
+      "expect": {
+        "state": "FINAL",
+        "source_id": "SKU-101",
+        "retries": 0
+      }
+    },
+    {
+      "id": "B2",
+      "request": {
+        "event_id": "evt-b2",
+        "thread_id": "SKU-102",
+        "pack": "c2a",
+        "message": "SKU-102"
+      },
+      "expect": {
+        "state": "FINAL",
+        "source_id": "SKU-102",
+        "retries": 1
+      }
+    }
+  ]
+}
