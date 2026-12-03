@@ -60,14 +60,15 @@ def pin_facts(turns: list[Turn], orders: dict[str, dict[str, Any]],
 
 
 def compact(turns: list[Turn], pins: dict[str, str], budget: int = MAX_HISTORY_TOKENS) -> Context:
-    """Keep the pins, the newest turns that fit, and one summary line for the turns dropped.
+    """Keep the pins, the newest history turns that fit, and one summary line for the turns dropped.
+    The current message is not history and travels separately, so the budget always holds.
 
     The summary is plain code, not AI: every fact worth keeping is already in the pins."""
     before = count_tokens(render(pins, "", turns))
     if before <= budget:
         return Context(pins=pins, summary="", turns=turns, tokens_before=before, tokens_after=before)
-    kept: list[Turn] = [turns[-1]]
-    for turn in reversed(turns[:-1]):
+    kept: list[Turn] = []
+    for turn in reversed(turns):
         trial = [turn, *kept]
         dropped = len(turns) - len(trial)
         if count_tokens(render(pins, _summary(dropped), trial)) > budget:

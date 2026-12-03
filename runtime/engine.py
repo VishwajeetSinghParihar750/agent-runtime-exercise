@@ -50,7 +50,7 @@ class Engine:
             return Result(event_id=req.event_id, thread_id=req.thread_id, state=State.HARD_BLOCKED,
                           output=LOCKED)
         masked = mask_pii(req.message)
-        if is_injection(masked):
+        if any(is_injection(text) for text in [masked, *(t.text for t in req.history)]):
             result = Result(event_id=req.event_id, thread_id=req.thread_id,
                             state=State.BLOCKED_INJECTION, output=BLOCKED, masked_message=masked)
         elif req.pack == "support":
@@ -61,13 +61,13 @@ class Engine:
         return result
 
     def _support(self, req: Request, masked: str) -> Result:
-        turns = [*(Turn(role=t.role, text=mask_pii(t.text)) for t in req.history),
-                 Turn(role="user", text=masked)]
-        pins = pin_facts(turns, self.support.orders, self.support.policy.stop_words, human_lock=False)
-        ctx = compact(turns, pins)
+        history = [Turn(role=t.role, text=mask_pii(t.text)) for t in req.history]
+        pins = pin_facts([*history, Turn(role="user", text=masked)], self.support.orders,
+                         self.support.policy.stop_words, self.store.is_locked(req.thread_id))
+        ctx = compact(history, pins)
         base = dict(event_id=req.event_id, thread_id=req.thread_id, masked_message=masked,
                     tokens_before=ctx.tokens_before, tokens_after=ctx.tokens_after)
-        sources = self._retrieve(masked, pins)
+        sources = self._retrieve(masked, ctx.pins)
         if not sources:  # out of knowledge base: nothing citable, so refuse without calling a model
             self.store.lock(req.thread_id)
             return Result(state=State.LOCKED_FOR_HUMAN, output=REFUSAL, **base)
