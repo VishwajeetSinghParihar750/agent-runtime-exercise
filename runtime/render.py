@@ -2,15 +2,22 @@
 old price, palette and disclaimer come straight from product data and brand policy."""
 from __future__ import annotations
 
+import re
 from html import escape
 
 from .models import BrandPolicy, Product
 
 SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£"}
+WORD_HYPHEN = re.compile(r"(?<=\w)-(?=\w)")
 
 
 def money(amount: int, currency: str) -> str:
     return f"{SYMBOLS.get(currency, currency + ' ')}{amount}"
+
+
+def text(value: str) -> str:
+    """Escape model text and keep hyphenated words like '5-year' on one line."""
+    return WORD_HYPHEN.sub("\u2011", escape(value))
 
 
 def render_card(sku: str, product: Product, ad: dict[str, str], policy: BrandPolicy, retries: int) -> str:
@@ -18,15 +25,15 @@ def render_card(sku: str, product: Product, ad: dict[str, str], policy: BrandPol
 <figure>
   <div class="frame"><div class="card">
     <div class="sku">{escape(sku)}</div>
-    <h2 class="headline">{escape(ad["headline"])}</h2>
-    <p class="body">{escape(ad["body"])}</p>
+    <h2 class="headline">{text(ad["headline"])}</h2>
+    <p class="body">{text(ad["body"])}</p>
     <div class="price"><span class="now">{money(product.price, product.currency)}</span>
       <s class="was">{money(product.old_price, product.currency)}</s></div>
-    <div class="cta">{escape(ad["cta"])}</div>
+    <div class="cta">{text(ad["cta"])}</div>
     <div class="disclaimer">{escape(policy.disclaimer)}</div>
   </div></div>
   <figcaption><b>{escape(sku)}</b> · FINAL after {retries} {"retry" if retries == 1 else "retries"}
-    · 1080×1080 shown at 50%</figcaption>
+    · 1080×1080 card, scaled to fit</figcaption>
 </figure>"""
 
 
@@ -45,6 +52,7 @@ def render_page(cards: list[str], policy: BrandPolicy) -> str:
   header h1 {{ font-size: 22px; }}
   header p {{ font-size: 14px; color: #4a5568; margin-top: 6px; }}
   main {{ display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; }}
+  figure {{ width: 540px; }}
   figcaption {{ font-size: 13px; color: #4a5568; margin-top: 10px; }}
   .frame {{ width: 540px; height: 540px; overflow: hidden; border-radius: 12px;
             box-shadow: 0 8px 24px rgba(20, 27, 41, .18); }}
@@ -62,7 +70,8 @@ def render_page(cards: list[str], policy: BrandPolicy) -> str:
           font-size: 40px; font-weight: 700; padding: 26px 60px; border-radius: 999px; }}
   .disclaimer {{ font-size: 24px; opacity: .6; margin-top: 48px; }}
   @media (max-width: 600px) {{
-    .frame {{ width: 324px; height: 324px; }}
+    figure, .frame {{ width: 324px; }}
+    .frame {{ height: 324px; }}
     .card {{ transform: scale(.3); }}
   }}
 </style></head>

@@ -11,6 +11,7 @@
   header h1 { font-size: 22px; }
   header p { font-size: 14px; color: #4a5568; margin-top: 6px; }
   main { display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; }
+  figure { width: 540px; }
   figcaption { font-size: 13px; color: #4a5568; margin-top: 10px; }
   .frame { width: 540px; height: 540px; overflow: hidden; border-radius: 12px;
             box-shadow: 0 8px 24px rgba(20, 27, 41, .18); }
@@ -28,7 +29,8 @@
           font-size: 40px; font-weight: 700; padding: 26px 60px; border-radius: 999px; }
   .disclaimer { font-size: 24px; opacity: .6; margin-top: 48px; }
   @media (max-width: 600px) {
-    .frame { width: 324px; height: 324px; }
+    figure, .frame { width: 324px; }
+    .frame { height: 324px; }
     .card { transform: scale(.3); }
   }
 </style></head>
@@ -41,27 +43,27 @@ by code from product data and brand policy.</p></header>
   <div class="frame"><div class="card">
     <div class="sku">SKU-101</div>
     <h2 class="headline">Ergonomic Oak Standing Desk</h2>
-    <p class="body">Solid oak top · Quiet dual motor · 5-year warranty. Save EUR 100.</p>
+    <p class="body">Save EUR 100: Solid oak top · Quiet dual motor · 5‑year warranty</p>
     <div class="price"><span class="now">€499</span>
       <s class="was">€599</s></div>
     <div class="cta">Shop now</div>
     <div class="disclaimer">Ad. Terms apply on website.</div>
   </div></div>
   <figcaption><b>SKU-101</b> · FINAL after 0 retries
-    · 1080×1080 shown at 50%</figcaption>
+    · 1080×1080 card, scaled to fit</figcaption>
 </figure>
 <figure>
   <div class="frame"><div class="card">
     <div class="sku">SKU-102</div>
     <h2 class="headline">Ultra ANC Headphones</h2>
-    <p class="body">40h battery · ANC Pro · USB-C fast charge. Save EUR 50.</p>
+    <p class="body">Save EUR 50: 40h battery · ANC Pro · USB‑C fast charge</p>
     <div class="price"><span class="now">€199</span>
       <s class="was">€249</s></div>
     <div class="cta">Shop now</div>
     <div class="disclaimer">Ad. Terms apply on website.</div>
   </div></div>
   <figcaption><b>SKU-102</b> · FINAL after 1 retry
-    · 1080×1080 shown at 50%</figcaption>
+    · 1080×1080 card, scaled to fit</figcaption>
 </figure>
 </main>
 </body></html>

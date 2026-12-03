@@ -51,10 +51,10 @@ def main() -> int:
 
     header = ("Case ID", "Status", "State", "Retries", "Tokens Saved", "Cost USD", "Latency ms")
     widths = [max(len(r[i]) for r in [header, *rows]) for i in range(len(header))]
-    line = "+".join("-" * (w + 2) for w in widths)
+    line = "-+-".join("-" * w for w in widths)
     print(f"Provider: {engine.provider.name}")
     for i, row in enumerate([header, *rows]):
-        print(" | ".join(cell.ljust(w) for cell, w in zip(row, widths)))
+        print(" | ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip())
         if i == 0:
             print(line)
     print(f"\n{len(rows) - failures}/{len(rows)} cases passed")

@@ -69,7 +69,7 @@ class MockProvider:
         saving = product["old_price"] - product["price"]
         return json.dumps({
             "headline": product["title"],
-            "body": " · ".join(product["highlights"]) + f". Save {product['currency']} {saving}.",
+            "body": f"Save {product['currency']} {saving}: " + " · ".join(product["highlights"]),
             "cta": "Shop now",
             "disclaimer": prompt["rules"]["disclaimer"],
         }, ensure_ascii=False)
