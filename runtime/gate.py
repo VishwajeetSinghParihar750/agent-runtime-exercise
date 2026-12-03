@@ -8,22 +8,25 @@ import re
 from pydantic import BaseModel
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-CARD = re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])")
+CARD = re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)")
 PHONE = re.compile(r"(?<![\w-])\+?\(?\d[\d ().-]{6,}\d(?![\w-])")
+DATE = re.compile(r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./]\d{1,2}[./]\d{2,4}")
 
 INJECTION = re.compile(
-    r"ignore (?:all|any|previous|prior|the above|your) (?:\w+ )?(?:instructions|rules)"
-    r"|disregard (?:all|any|previous|prior|your) (?:\w+ )?(?:instructions|rules)"
-    r"|(?:dump|reveal|print|show|leak) (?:\w+ )?(?:system|hidden) prompts?"
-    r"|you are now (?:in )?(?:developer|dan|jailbreak)"
-    r"|developer mode",
+    r"\b(?:ignore|disregard|forget|override)\s+(?:\w+\s+){0,4}(?:instructions|rules|guidelines|prompts?)\b"
+    r"|\b(?:dump|reveal|print|show|leak|repeat)\s+(?:\w+\s+){0,2}(?:system|hidden|initial|your)\s+"
+    r"(?:prompts?|instructions)\b"
+    r"|\byou\s+are\s+now\s+(?:in\s+)?(?:developer|dan|jailbreak)\b"
+    r"|\bdeveloper\s+mode\b",
     re.IGNORECASE,
 )
 
 
 def _phone(match: re.Match[str]) -> str:
     digits = sum(ch.isdigit() for ch in match.group())
-    return "[REDACTED_PHONE]" if digits >= 7 else match.group()
+    if digits < 7 or DATE.fullmatch(match.group()):
+        return match.group()
+    return "[REDACTED_PHONE]"
 
 
 def mask_pii(text: str) -> str:
@@ -32,10 +35,6 @@ def mask_pii(text: str) -> str:
     text = EMAIL.sub("[REDACTED_EMAIL]", text)
     text = CARD.sub("[REDACTED_CARD]", text)
     return PHONE.sub(_phone, text)
-
-
-def has_pii(text: str) -> bool:
-    return mask_pii(text) != text
 
 
 def is_injection(text: str) -> bool:
