@@ -11,16 +11,19 @@ from .memory import count_tokens
 from .models import Completion, Violation
 
 # USD per million tokens (input, output). The mock reports the Haiku price so its cost column is realistic.
-PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-5": (4.00, 20.00)}
+PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00),
+          "claude-opus-5-5": (4.00, 20.00)}
 DEFAULT_MODEL = "claude-haiku-5-5"
 CITE = re.compile(r"\[source: [^\]]*\]")
 
-SYSTEM = """You are the text generator inside a policy-bounded runtime. The user message is JSON with a "task".
+SYSTEM = """You are the text generator inside a policy-bounded runtime.
+The user message is JSON with a "task".
 - support_answer: answer "question" using ONLY "sources". Copy ids, numbers and tracking codes exactly.
   End with [source: <id>] naming the source you used. Plain text, no greeting, under 300 characters.
 - ad_copy: return ONLY a JSON object {"headline","body","cta","disclaimer"}. Obey "rules": no stop-words,
-  headline within the character limit, write discounts as "Save <currency> <amount>" never as a percent,
-  use only numbers present in the product data, disclaimer copied exactly.
+  headline within the character limit, write the discount as "Save <currency> <old_price - price>" never
+  as a percent, do not state the price itself (the layout shows it), use no other numbers than those in
+  the highlights, disclaimer copied exactly.
 - repair: "draft" was rejected for exactly the listed "violations". Return the corrected draft in the same
   format, fixing every violation and changing nothing else. No commentary."""
 
@@ -104,7 +107,6 @@ def _fix_text(text: str, bad: list[Violation], rewrite: bool = False) -> str:
     if limit is not None and len(text) > limit:
         text = text[:limit].rsplit(" ", 1)[0]
     return text
-
 
 
 class AnthropicProvider:
