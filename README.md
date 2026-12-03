@@ -1,8 +1,8 @@
 # Policy-bounded agent runtime
 
-One lean Python runtime (about 510 lines of logic plus a 45-line HTML and CSS template) that runs two built-in JSON
-scenario packs, Support and C2A Creative, through the same engine. Pure Python 3.11+, Pydantic v2,
-pytest. No server, database, Docker or image API. Runs fully offline with no keys.
+One lean Python runtime (about 510 lines of logic plus a 45-line HTML and CSS template) that runs
+two built-in JSON scenario packs, Support and C2A Creative, through the same engine. Pure Python
+3.11+, Pydantic v2, pytest. No server, database, Docker or image API. Runs fully offline with no keys.
 
 ```bash
 pip install -r requirements.txt
