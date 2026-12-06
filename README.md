@@ -5,10 +5,12 @@ two built-in JSON scenario packs, Support and C2A Creative, through the same eng
 3.11+, Pydantic v2, pytest. No server, database, Docker or image API. Runs fully offline with no keys.
 
 ```bash
-pip install -r requirements.txt
+python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 python run_demo.py      # prints the scorecard and writes banner_preview.html
-pytest                  # 10 tests, offline
+pytest                  # optional: 10 tests, offline
 ```
+
+On Windows, activate with `.venv\Scripts\activate` instead.
 
 Scorecard from `python run_demo.py` (latency varies by machine):
 
