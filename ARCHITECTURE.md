@@ -1,69 +1,115 @@
 # Architecture
 
-## What exists today
+## How it works today
 
-One process, one `Engine`, one in-memory `Store`. Each request passes the $0 gate (duplicate, lock,
-PII, injection), then compaction, retrieval, generation, the deterministic censor and at most two
-repairs. Only `providers.py` talks to a model; everything else is plain Python, so it is fast, free
-and gives the same answer every time.
+Everything runs in one process: one `Engine` and one in-memory `Store`.
 
-## (a) Scaling to 10,000 concurrent conversations or SKUs with tight cost
+A request goes through these steps in order:
 
-**Make the engine stateless and move state to one shared store.**
-`Store` is the only stateful object. Back it with Redis: the idempotency cache becomes
-`SET key value NX EX <ttl>` (the `NX` makes the check-and-claim atomic, so two workers that receive
-the same event at once still produce one model call), and the lock set becomes a Redis set or a
-`locked_until` column in Postgres. Engines then scale horizontally behind a queue.
+1. **The $0 checks.** Is it a duplicate? Is the thread locked for a human? Mask personal data. Is it
+   a prompt injection? None of these call a model.
+2. **Compaction.** Shrink the chat history to 350 tokens, keeping the pinned facts.
+3. **Retrieval.** Find the facts the answer is allowed to quote.
+4. **Generation.** The model writes a draft.
+5. **The censor.** Plain code checks the draft. If it fails, the model gets up to two repairs.
 
-**Use a queue, partitioned by thread.**
-Put requests on a queue (SQS, Kafka or Redis Streams) keyed by `thread_id`. One partition per
-thread keeps a conversation's messages in order, so a follow-up cannot overtake the lock written by
-the previous message. Workers are async (`AsyncAnthropic`) so one process holds hundreds of
-in-flight model calls; 10,000 concurrent conversations is a few dozen worker processes, sized by the
-provider's rate limit rather than by CPU.
+Only `providers.py` talks to a model. Everything else is plain Python, so it's fast, free and gives the
+same answer every time.
 
-**Spend money only where it changes the outcome.**
-- The $0 layer runs first. Duplicates, locked threads, injections and out-of-KB questions never
-  reach a model; in support traffic retries and resends are a large share of events.
-- The 350-token compaction caps the history sent per call regardless of conversation length.
-- Default to the cheapest model that passes the censor (`claude-haiku-5-5`). Escalate to a larger
-  model only for a repair after a cheap draft failed, never by default.
-- Keep the system prompt and rules byte-stable and first so prompt caching serves them.
-- SKU creatives are not interactive: send them through the Message Batches API at half price, and the
-  `sku_id + policy_hash` key means a catalogue re-run only regenerates SKUs whose data or policy
-  changed.
-- The retry cap bounds worst-case cost per request at three calls. Add a per-tenant daily budget in
-  the store that flips new requests to `LOCKED_FOR_HUMAN` when spent.
+## (a) Scaling to 10,000 conversations or SKUs at once, cheaply
 
-**Watch it.** Emit one structured log line per `Result` (state, retries, llm_calls, cost_usd, tokens,
-latency, violation rules). Alert on the rates that signal drift: repair rate, lock rate, cost per
-FINAL, and the most common violation rule. A rising `fact` violation rate means a prompt or model
-change is hallucinating before any customer notices.
+### 1. Keep the engine stateless and put state in one shared store
 
-## (b) Many AI-written PRs a day, without silent bugs
+`Store` is the only part that holds state, so it's the only part that has to change.
 
-The danger is not code that fails loudly; CI catches that. It is code that passes and is subtly
-wrong. The practices that catch it:
+- **The duplicate cache moves to Redis:** `SET key value NX EX <ttl>`. `NX` means "only if it doesn't
+  exist yet", so the check and the claim happen in one step. If two workers get the same event at the
+  same moment, only one of them calls the model.
+- **The locked-thread list** becomes a Redis set, or a `locked_until` column in Postgres.
 
-1. **Spec first, then an independent review against the spec.** Each PR starts from a short written
-   spec (this repo was built from a one-page build plan with the eight interpretation picks). A
-   reviewer who did not write the code, a person or a separate agent given only the spec and the
-   diff, checks the diff against the spec, not against the author's explanation. Authors grade their
-   own work generously; a fresh reader does not. (This repo had one such review; it found swapped
-   numbers passing the censor and PII reaching stored violations, both fixed with tests.)
-2. **Deterministic guards around every model output.** The censor in this repo is the pattern: the
-   model proposes, plain code decides. A bug in a prompt can then only produce a rejected draft, not
-   a wrong price in production.
-3. **Golden scenario packs and parity on past data.** Every behavior change runs the JSON packs plus a
-   replay of recorded real traffic (masked) through old and new code; any diff in state, output or
-   cost is shown in the PR and must be explained. "Tests pass" is not enough when the change was
-   meant to be a refactor.
-4. **Tests that can fail.** Each requirement has a test that asserts the exact value (cost `0.0`,
-   `llm_calls == 0`, the exact violation list). Mutation checks in CI (flip a constant, delete a
-   guard) prove the tests notice.
-5. **CI gates that cannot be skipped.** Lint, types (`mypy --strict`), the full test suite, the demo
-   scorecard all-PASS, and a check that no test was deleted or weakened without a reviewer's approval.
-6. **New behavior ships behind a switch that defaults off.** Turn it on for one tenant or a small
-   percentage, compare its metrics with the baseline, then widen. Rollback is flipping the switch.
-7. **Small PRs, one intent each.** A diff a reviewer can hold in their head is a diff a reviewer
-   actually reads. Risky areas (money, auth, data deletion, migrations) need a named human approver.
+After that, you can run as many engines as you like behind a queue.
+
+### 2. Put requests on a queue, split by thread
+
+Use SQS, Kafka or Redis Streams, keyed by `thread_id`.
+
+- All messages from one conversation go to the same partition, so they stay in order. A follow-up
+  can't overtake the lock written by the message before it.
+- Workers are async (`AsyncAnthropic`), so one process can wait on hundreds of model calls at once.
+- 10,000 conversations at once is a few dozen worker processes. The limit is the model provider's
+  rate limit, not CPU.
+
+### 3. Only spend money where it changes the result
+
+- **The $0 checks run first.** Duplicates, locked threads, injections and questions we can't answer
+  never reach a model. In support traffic, retries and resends are a big share of all events.
+- **Compaction caps every call at 350 tokens of history**, however long the conversation gets.
+- **Start with the cheapest model that passes the censor** (`claude-haiku-5-5`). Only use a bigger
+  model for a repair, after a cheap draft has already failed.
+- **Keep the system prompt and rules identical and at the start of every call**, so prompt caching
+  can serve them.
+- **Ad copy isn't live chat**, so send it through the Message Batches API at half price. Because the
+  cache key is `sku_id + policy_hash`, re-running a whole catalogue only regenerates the SKUs whose
+  data or rules changed.
+- **The worst case is capped:** at most three model calls per request. On top of that, give each
+  customer a daily budget in the store. Once it's spent, new requests go to a human
+  (`LOCKED_FOR_HUMAN`).
+
+### 4. Watch it
+
+Log one structured line per result: state, retries, model calls, cost, tokens, latency and which
+censor rules failed.
+
+Alert when these rates move:
+
+- how often drafts need a repair
+- how often threads get locked for a human
+- cost per finished answer
+- the most common censor rule that fails
+
+A rising rate of `fact` failures means a prompt or model change has started inventing facts, and you
+see it before a customer does.
+
+## (b) Many AI-written PRs a day without silent bugs
+
+Code that breaks loudly isn't the problem: CI catches it. The problem is code that passes everything
+and is still quietly wrong. This is what catches it:
+
+1. **Write a short spec first, then have someone else review the diff against it.** This repo was
+   built from a one-page plan with eight written interpretation calls. The reviewer should be someone
+   who didn't write the code: a person, or a separate agent that gets only the spec and the diff. They
+   check the diff against the spec, not against the author's explanation. Authors go easy on their own
+   work; a fresh reader doesn't. This repo had one such review. It found two real bugs, the censor
+   accepting swapped numbers and personal data being stored in violations, and both were fixed with
+   tests.
+
+2. **Put plain-code checks around everything a model writes.** The censor here is the pattern: the
+   model suggests, code decides. A bad prompt can then only produce a rejected draft, never a wrong
+   price in production.
+
+3. **Replay real traffic through the old and new code.** Every change that touches behavior runs the
+   JSON test packs plus a replay of recorded, masked real traffic through both versions. Any difference
+   in state, output or cost shows up in the PR and has to be explained. "Tests pass" isn't enough when
+   the change was supposed to be a refactor.
+
+4. **Write tests that can actually fail.** Each requirement gets a test that checks the exact value:
+   cost `0.0`, `llm_calls == 0`, the exact list of violations. Mutation checks in CI (change a
+   constant, delete a check) prove the tests notice.
+
+5. **Make CI impossible to skip.** Lint, strict types (`mypy --strict`), the full test suite, an
+   all-PASS demo scorecard, and a check that no test was deleted or weakened without a reviewer
+   signing off.
+
+6. **Ship in watch mode first, then launch fully.** New behavior goes out behind a switch with three
+   settings:
+   - **off:** the old behavior runs, as today.
+   - **watch:** the new code runs next to the old one on real traffic and logs what it would have
+     done, but the old behavior still decides. We compare the two on real data with no risk to
+     customers.
+   - **on:** once watch mode shows no surprises, turn it on for one customer or a small percentage,
+     compare its numbers with the old behavior, then widen it to everyone.
+
+   Rolling back at any stage is flipping the switch.
+
+7. **Keep PRs small, one purpose each.** A reviewer actually reads a diff they can hold in their head.
+   Risky areas (money, logins, deleting data, migrations) need a named human to approve.
